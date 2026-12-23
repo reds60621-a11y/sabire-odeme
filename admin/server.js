@@ -23,22 +23,24 @@ const specs={
  holder:/<div class="holder">([^<]*)<\/div>/g,
  iban:/<div class="iban">([^<]*)<\/div>/g,
  copy:/onclick="copyIban\('([A-Z0-9]+)'\)"/g,
- whatsapp:/<a href="([^"]+)" target="_blank" rel="noopener">WhatsApp<\/a>/g,
- google:/<a class="google-review" href="([^"]+)"/g,
  brand:/<div class="brand">([^<]*)<\/div>/g,
  subtitle:/<div class="brand-sub">([^<]*)<\/div>/g,
  heading:/<h1>([^<]*)<\/h1>/g
 };
 const igPattern=/<a class="insta" href="([^"]+)" target="_blank" rel="noopener">([^<]*)<\/a>/g;
+const waPattern=/<a(?: class="whatsapp")? href="([^"]+)" target="_blank" rel="noopener">([^<]*)<\/a>/g;
+const googlePattern=/<a class="google-review" href="([^"]+)" target="_blank" rel="noopener noreferrer"><span class="star" aria-hidden="true">★<\/span>\s*([^<]*)<\/a>/g;
 const accountRegion=/(<section class="content">\s*)([\s\S]*?)(<h2 class="connect-title">)/;
-const instaRegion=/(<a href="[^"]+" target="_blank" rel="noopener">WhatsApp<\/a>\s*)([\s\S]*?)(<a class="google-review")/;
+const actionsRegion=/(<div class="actions">\s*)([\s\S]*?)(<\/div>)/;
 function extract(html){
  const d={};const arrays={};
  for(const [key,rx] of Object.entries(specs)){const m=[...html.matchAll(rx)].map(v=>unesc(v[1]));if(['bank','holder','iban','copy'].includes(key))arrays[key]=m;else {if(m.length!==1)throw Error('Sayfa yapısı değişmiş. Güvenlik için kayıt durduruldu.');d[key]=m[0];}}
  const n=arrays.bank.length;if(n<1||n>12||Object.values(arrays).some(v=>v.length!==n))throw Error('Hesap yapısı geçersiz.');
- const region=html.match(accountRegion),social=html.match(instaRegion);if(!region||!social)throw Error('Sayfa yapısı geçersiz.');
+ const region=html.match(accountRegion),social=html.match(actionsRegion);if(!region||!social)throw Error('Sayfa yapısı geçersiz.');
  d.accounts=arrays.bank.map((bank,i)=>{const iban=arrays.iban[i];if(normalized(iban)!==arrays.copy[i])throw Error('Mevcut IBAN ve kopyalama verisi eşleşmiyor.');return {bank,holder:arrays.holder[i],iban};});
- d.instagrams=[...social[2].matchAll(igPattern)].map(m=>({label:unesc(m[2]),url:unesc(m[1])}));if(d.instagrams.length>12||social[2].replace(igPattern,'').trim())throw Error('Instagram bağlantı yapısı değişmiş.');
+ const readLinks=rx=>[...social[2].matchAll(rx)].map(m=>({label:unesc(m[2]).trim(),url:unesc(m[1])}));
+ d.instagrams=readLinks(igPattern);d.whatsapps=readLinks(waPattern);d.googles=readLinks(googlePattern);
+ if([d.instagrams,d.whatsapps,d.googles].some(a=>a.length>12)||social[2].replace(igPattern,'').replace(waPattern,'').replace(googlePattern,'').trim())throw Error('Bağlantı yapısı değişmiş.');
  return d;
 }
 const allowed={whatsapp:['wa.me','api.whatsapp.com','www.whatsapp.com'],instagram:['instagram.com','www.instagram.com'],google:['share.google','g.page','maps.app.goo.gl','www.google.com','google.com','maps.google.com','search.google.com']};
@@ -51,7 +53,7 @@ function validate(form,old){
  if(new Set(d.accounts.map(a=>normalized(a.iban))).size!==d.accounts.length)throw Error('Aynı IBAN birden fazla eklenemez.');
  const labels=form.getAll('instaLabel'),urls=form.getAll('instaUrl');if(labels.length>12||labels.length!==urls.length)throw Error('En fazla 12 Instagram bağlantısı ekleyin.');
  d.instagrams=labels.map((label,i)=>({label:checkedText(label,60,'Instagram adı'),url:checkedUrl(urls[i],'instagram')}));
- for(const k of ['whatsapp','google'])d[k]=checkedUrl(form.get(k),k);
+ for(const [key,kind] of [['whatsapps','whatsapp'],['googles','google']]){const ls=form.getAll(kind+'Label'),us=form.getAll(kind+'Url');if(ls.length>12||ls.length!==us.length)throw Error('En fazla 12 bağlantı ekleyin.');d[key]=ls.map((label,i)=>({label:checkedText(label,60,'Buton adı'),url:checkedUrl(us[i],kind)}));}
  for(const k of ['brand','subtitle','heading'])d[k]=checkedText(form.get(k),60,'Başlık');
  return d;
 }
@@ -60,8 +62,10 @@ function modify(html,d){
  const accounts=d.accounts.map(a=>'<div class="account'+(/garanti/i.test(a.bank)?' garanti':'')+'">\n<div class="bank">'+esc(a.bank)+'</div><div class="holder">'+esc(a.holder)+'</div>\n<div class="label">IBAN</div><div class="iban">'+esc(a.iban)+'</div>\n<button type="button" onclick="copyIban(\''+normalized(a.iban)+'\')"><span class="copy-icon" aria-hidden="true"></span> IBAN&#39;ı Kopyala</button>\n</div>\n').join('');
  html=html.replace(accountRegion,(_,start,old,end)=>start+accounts+end);
  const instagram=d.instagrams.map(a=>'<a class="insta" href="'+esc(a.url)+'" target="_blank" rel="noopener">'+esc(a.label)+'</a>\n').join('');
- html=html.replace(instaRegion,(_,start,old,end)=>start+instagram+end);
- for(const k of ['whatsapp','google','brand','subtitle','heading'])html=html.replace(specs[k],(whole,val)=>{const pos=['whatsapp','google'].includes(k)?whole.indexOf('href="')+6:whole.indexOf('>')+1;return whole.slice(0,pos)+esc(d[k])+whole.slice(pos+val.length);});
+ const whatsapp=d.whatsapps.map(a=>'<a class="whatsapp" href="'+esc(a.url)+'" target="_blank" rel="noopener">'+esc(a.label)+'</a>\n').join('');
+ const google=d.googles.map(a=>'<a class="google-review" href="'+esc(a.url)+'" target="_blank" rel="noopener noreferrer"><span class="star" aria-hidden="true">★</span> '+esc(a.label)+'</a>\n').join('');
+ html=html.replace(actionsRegion,(_,start,old,end)=>start+whatsapp+instagram+google+end);
+ for(const k of ['brand','subtitle','heading'])html=html.replace(specs[k],(whole,val)=>{const pos=['whatsapp','google'].includes(k)?whole.indexOf('href="')+6:whole.indexOf('>')+1;return whole.slice(0,pos)+esc(d[k])+whole.slice(pos+val.length);});
  const out=extract(html);for(const k of Object.keys(d))if(JSON.stringify(out[k])!==JSON.stringify(d[k]))throw Error('Güvenlik doğrulaması başarısız.');return html;
 }
 async function api(method,body,path='index.html',ref='main'){
@@ -97,16 +101,17 @@ function login(res,msg='',status=200){send(res,status,(msg?'<div class="notice">
 function field(label,name,value,type='text'){return '<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" required maxlength="'+(type==='url'?1000:80)+'"></label>';}
 function accountCard(a={bank:'',holder:'',iban:''}){return '<section data-card><div class="cardhead"><h2>Banka hesabı</h2><button type="button" class="remove" data-remove>Kaldır</button></div>'+field('Banka adı','bank',a.bank)+field('Alıcı adı','holder',a.holder)+field('IBAN','iban',a.iban)+'</section>';}
 function instagramCard(a={label:'Instagram',url:''}){return '<section data-card><div class="cardhead"><h2>Instagram</h2><button type="button" class="remove" data-remove>Kaldır</button></div>'+field('Buton adı','instaLabel',a.label)+field('Instagram bağlantısı','instaUrl',a.url,'url')+'</section>';}
+function otherCard(kind,a){const title=kind==='whatsapp'?'WhatsApp':'Google yorum';a=a||{label:kind==='whatsapp'?'WhatsApp':"Google’da Bizi Değerlendirin",url:''};return '<section data-card><div class="cardhead"><h2>'+title+'</h2><button type="button" class="remove" data-remove>Kaldır</button></div>'+field('Buton adı',kind+'Label',a.label)+field('Bağlantı',kind+'Url',a.url,'url')+'</section>';}
 function panel(res,s,d,sha,message='',status=200,success=false){
  let body='<div class="row"><a href="'+SITE+'" target="_blank" rel="noopener">Ödeme sitesini aç</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="'+s.csrf+'"><button class="secondary">Çıkış yap</button></form></div><br>';
  if(message)body+='<div class="notice '+(success?'success':'')+'">'+esc(message)+'</div>';
  body+='<form method="post" action="/save"><input type="hidden" name="csrf" value="'+s.csrf+'"><input type="hidden" name="sha" value="'+esc(sha)+'">';
  body+='<h2 class="sectionTitle">Banka hesapları</h2><div id="accounts">'+d.accounts.map(accountCard).join('')+'</div><button type="button" class="add" data-add="accounts">+ Banka hesabı ekle</button>';
  body+='<h2 class="sectionTitle">Instagram hesapları</h2><div id="instagrams">'+d.instagrams.map(instagramCard).join('')+'</div><button type="button" class="add" data-add="instagrams">+ Instagram hesabı ekle</button>';
- body+='<section><h2>Diğer bağlantılar</h2>'+field('WhatsApp bağlantısı','whatsapp',d.whatsapp,'url')+field('Google değerlendirme bağlantısı','google',d.google,'url')+'</section>';
+ body+='<h2 class="sectionTitle">Diğer bağlantılar</h2><div id="whatsapps">'+d.whatsapps.map(a=>otherCard('whatsapp',a)).join('')+'</div><button type="button" class="add" data-add="whatsapps">+ WhatsApp bağlantısı ekle</button><div id="googles">'+d.googles.map(a=>otherCard('google',a)).join('')+'</div><button type="button" class="add" data-add="googles">+ Google yorum bağlantısı ekle</button>';
  body+='<section><h2>Sayfa başlıkları</h2>'+field('İşletme adı','brand',d.brand)+field('Alt başlık','subtitle',d.subtitle)+field('Ödeme sayfası başlığı','heading',d.heading)+'</section>';
  body+='<section><h2>Değişiklikleri yayınla</h2><label class="check"><input type="checkbox" required name="confirm" value="yes"> Alıcı adlarını, IBAN numaralarını ve bağlantıları kontrol ettim. Yayınlanmasını onaylıyorum.</label><button class="full">Kaydet ve yayınla</button><p class="muted">İki ödeme adresi de GitHub üzerinden otomatik güncellenir.</p></section></form>';
- body+='<template id="accounts-template">'+accountCard()+'</template><template id="instagrams-template">'+instagramCard()+'</template>';
+ body+='<template id="accounts-template">'+accountCard()+'</template><template id="instagrams-template">'+instagramCard()+'</template><template id="whatsapps-template">'+otherCard('whatsapp')+'</template><template id="googles-template">'+otherCard('google')+'</template>';
  body+='<section class="passwordbox"><h2>Yönetici şifresini değiştir</h2><form method="post" action="/password"><input type="hidden" name="csrf" value="'+s.csrf+'"><label>Mevcut şifre<input type="password" name="current" autocomplete="current-password" required maxlength="256"></label><label>Yeni şifre<input type="password" name="new" autocomplete="new-password" required minlength="14" maxlength="256"></label><label>Yeni şifre tekrar<input type="password" name="repeat" autocomplete="new-password" required minlength="14" maxlength="256"></label><p class="muted">En az 14 karakter. Değişiklikten sonra yeniden giriş yapmanız gerekir.</p><button class="full">Şifreyi değiştir</button></form></section><footer>QR kodu aynı kalır. Panel oturumu 30 dakika sonra sona erer.</footer>';
  send(res,status,body);
 }
@@ -141,7 +146,7 @@ const app=http.createServer(async(req,res)=>{
    const site=await readSite(),old=extract(site.html);if(data.get('sha')!==site.sha){panel(res,s,old,site.sha,'Sayfa başka bir yerde değişti. Güncel değerleri kontrol edip tekrar kaydedin.',409);return;}
    if(data.get('confirm')!=='yes'){panel(res,s,old,site.sha,'Yayınlama onayı gereklidir.',400);return;}
    let val;try{val=validate(data,old);}catch(e){panel(res,s,old,site.sha,e.message,400);return;}
-   const updated=modify(site.html,val);if(JSON.stringify(old.accounts)===JSON.stringify(val.accounts)&&JSON.stringify(old.instagrams)===JSON.stringify(val.instagrams)&&['whatsapp','google','brand','subtitle','heading'].every(k=>old[k]===val[k])){panel(res,s,old,site.sha,'Değişiklik bulunamadı.');return;}
+   const updated=modify(site.html,val);if(JSON.stringify(old.accounts)===JSON.stringify(val.accounts)&&JSON.stringify(old.instagrams)===JSON.stringify(val.instagrams)&&JSON.stringify(old.whatsapps)===JSON.stringify(val.whatsapps)&&JSON.stringify(old.googles)===JSON.stringify(val.googles)&&['brand','subtitle','heading'].every(k=>old[k]===val[k])){panel(res,s,old,site.sha,'Değişiklik bulunamadı.');return;}
    const saved=await api('PUT',{message:'Update Reds payment details from admin panel',content:Buffer.from(updated).toString('base64'),sha:site.sha,branch:'main'});
    panel(res,s,val,saved.content.sha,'Kaydedildi. Render yeni sürümü yayınlıyor; ödeme sayfasını biraz sonra kontrol edin.',200,true);return;
   }
