@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b2c">
+<title>Ödeme Bilgileri</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#18382c;background:linear-gradient(145deg,#e5f0e8,#f7f8f5)}
+main{width:min(100%,470px);background:#fff;border:1px solid #e3ebe5;border-radius:26px;overflow:hidden;box-shadow:0 18px 55px #173c2a1c}
+header{padding:28px;color:#fff;background:linear-gradient(135deg,#123b2c,#24714e)}
+.kicker{font-size:11px;letter-spacing:2px;font-weight:800;opacity:.8}h1{font-size:28px;margin:12px 0 4px}.subtitle{font-size:14px;opacity:.82}
+.content{padding:22px}.account{border:1px solid #e4ece6;border-radius:18px;padding:17px;margin-bottom:14px}
+.bank{font-size:12px;letter-spacing:1px;color:#527161;font-weight:800}.holder{font-size:19px;font-weight:800;margin:7px 0 13px}
+.label{font-size:10px;letter-spacing:1.2px;color:#78877e;font-weight:800;margin-bottom:5px}.iban{font-size:15px;line-height:1.7;font-weight:750;overflow-wrap:anywhere}
+button{width:100%;border:0;border-radius:12px;padding:13px;margin-top:13px;background:#176642;color:white;font-weight:750;font-size:15px;cursor:pointer}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.actions a{display:block;text-align:center;text-decoration:none;padding:14px 8px;border-radius:13px;font-size:14px;font-weight:750;color:white;background:#176642}.actions a.insta{background:#a52c68}
+#status{min-height:20px;text-align:center;color:#176642;font-size:13px;font-weight:700;margin-top:8px}
+footer{text-align:center;padding:0 20px 22px;color:#849087;font-size:11px}
+</style>
+</head>
+<body>
+<main>
+<header><div class="kicker">GÜVENLİ VE KOLAY ÖDEME</div><h1>Ödeme Bilgileri</h1><div class="subtitle">Havale / EFT için hesaplarımız</div></header>
+<section class="content">
+<div class="account">
+<div class="bank">ZİRAAT BANKASI</div><div class="holder">Sabire Güre</div>
+<div class="label">IBAN</div><div class="iban">TR85 0001 0024 8568 7247 8650 02</div>
+<button type="button" onclick="copyIban('TR850001002485687247865002')">IBAN'ı Kopyala</button>
+</div>
+<div class="account">
+<div class="bank">GARANTİ BBVA</div><div class="holder">Dilek Başmakcı</div>
+<div class="label">IBAN</div><div class="iban">TR84 0006 2001 6790 0006 8360 07</div>
+<button type="button" onclick="copyIban('TR840006200167900006836007')">IBAN'ı Kopyala</button>
+</div>
+<div class="actions">
+<a href="https://wa.me/message/57TDOI72F6AUJ1" target="_blank" rel="noopener">WhatsApp</a>
+<a class="insta" href="https://www.instagram.com/reds_bayan_kuaforuu/" target="_blank" rel="noopener">Instagram</a>
+</div>
+<div id="status" role="status" aria-live="polite"></div>
+</section>
+<footer>Para göndermeden önce alıcı adı ve IBAN bilgilerini kontrol edin.</footer>
+</main>
+<script>
+async function copyIban(value){
+ const status=document.getElementById('status');
+ try{await navigator.clipboard.writeText(value);status.textContent='IBAN kopyalandı ✓';}
+ catch(e){const t=document.createElement('textarea');t.value=value;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();status.textContent='IBAN kopyalandı ✓';}
+}
+</script>
+</body></html>
