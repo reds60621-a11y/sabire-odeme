@@ -5,7 +5,7 @@ const SITE='https://redsbayankuaforu.onrender.com/';
 const REPO='https://api.github.com/repos/reds60621-a11y/sabire-odeme/contents/index.html';
 const PASSWORD=process.env.ADMIN_PASSWORD||'';
 const TOKEN=process.env.GITHUB_TOKEN||'';
-const ORIGIN=(process.env.RENDER_EXTERNAL_URL||'https://reds-yonetim.onrender.com').replace(/\/$/,'');
+const ORIGIN='https://reds-yonetim.onrender.com';
 const ready=PASSWORD.length>=14 && TOKEN.length>=20;
 const salt=crypto.randomBytes(32);
 const passwordHash=ready?crypto.scryptSync(PASSWORD,salt,64):null;
@@ -58,7 +58,13 @@ const style=`
 *{box-sizing:border-box}body{font-family:system-ui,Arial,sans-serif;background:#f6f0ed;color:#33232a;margin:0;padding:24px 14px}main{max-width:720px;margin:auto}header{border-radius:20px;padding:25px;background:linear-gradient(120deg,#351d2c,#732e45);color:white;margin-bottom:18px}header small{letter-spacing:2px;color:#f2d7b4;font-weight:700}h1{margin:7px 0 3px;font-size:27px}h2{font-size:18px;margin:0 0 14px}p{line-height:1.5}section,.panel{border:1px solid #e7d9d4;background:#fff;border-radius:15px;padding:18px;margin-bottom:14px}label{display:block;font-size:13px;font-weight:650;margin:12px 0 5px}input:not([type=checkbox]){width:100%;font:inherit;border:1px solid #dacdc9;border-radius:9px;padding:11px;background:#fff;color:#32222a}input:focus{outline:2px solid #9d654f}button,.link{display:inline-block;text-decoration:none;background:#6f263d;color:white;border:0;border-radius:10px;padding:13px 18px;font-size:15px;font-weight:700;cursor:pointer}.secondary{background:#eee2e5;color:#6f263d}.notice{background:#fffae8;border:1px solid #e7cc91;border-radius:12px;padding:12px;margin-bottom:16px}.success{background:#edf7ed;border-color:#a8ceb0}.muted{color:#74636a;font-size:13px}.check{display:flex;align-items:flex-start;gap:10px;line-height:1.5;font-size:14px}.check input{margin-top:4px;flex:none}.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.row form{margin:0}footer{font-size:12px;color:#796d73;margin-top:15px}button.full{width:100%}a{color:#6f263d}@media(max-width:430px){body{padding:14px 10px}header{padding:19px}section,.panel{padding:14px}}
 `;
 function page(body){return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>REDS | Yönetici Paneli</title><style>'+style+'</style></head><body><main><header><small>REDS BAYAN KUAFÖRÜ</small><h1>Yönetici Paneli</h1><div>Ödeme ve iletişim sayfası</div></header>'+body+'</main></body></html>';}
-function send(res,status,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'Permissions-Policy':'camera=(), microphone=(), geolocation=()','Strict-Transport-Security':'max-age=31536000'});res.end(page(body));}
+function send(res,status,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'Permissions-Policy':'camera=(), microphone=(), geolocation=()','Strict-Transport-Security':'max-age=31536000'});res.end(page(body));}
+function sameOrigin(req){
+ const origin=req.headers.origin; const site=req.headers['sec-fetch-site'];
+ if(site&&site!=='same-origin')return false;
+ if(origin!==undefined)return origin===ORIGIN;
+ try{return typeof req.headers.referer==='string'&&new URL(req.headers.referer).origin===ORIGIN;}catch{return false;}
+}
 function redirect(res,location){res.writeHead(303,{Location:location,'Cache-Control':'no-store'});res.end();}
 function cookie(req){return (req.headers.cookie||'').split(';').map(s=>s.trim()).find(v=>v.startsWith('__Host-reds='))?.slice(12)||'';}
 function session(req){const s=sessions.get(cookie(req));return s&&s.expires>Date.now()?s:null;}
@@ -82,7 +88,7 @@ const app=http.createServer(async(req,res)=>{
   if(path==='/healthz'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/plain'});res.end('OK');return;}
   if(!ready){send(res,503,'<section><h2>Kurulum bekleniyor</h2><p>Yönetici paneli henüz etkin değil. Render ayarlarında yönetici şifresi ve GitHub erişim anahtarı tanımlanmalıdır.</p><p class="muted">Müşterilerin ödeme sayfası çalışmaya devam eder.</p><a href="'+SITE+'">Ödeme sayfasına dön</a></section>');return;}
   prune();
-  if(req.method==='POST'&&req.headers.origin!==ORIGIN){send(res,403,'<div class="notice">Geçersiz istek kaynağı.</div>');return;}
+  if(req.method==='POST'&&!sameOrigin(req)){send(res,403,'<div class="notice">Geçersiz istek kaynağı.</div>');return;}
   if(path==='/login'&&req.method==='POST'){
    failures=failures.filter(t=>Date.now()-t<600000);if(failures.length>=10){login(res,'Çok fazla hatalı deneme. 10 dakika sonra tekrar deneyin.',429);return;}
    const data=await form(req);const value=data.get('password')||'';if(value.length>256){login(res,'Hatalı şifre.',401);return;}
